@@ -1,0 +1,313 @@
+{% extends "weather_app/base.html" %}
+{% block title %}ENSOpy — Climate Dashboard{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+  .hero {
+    background: linear-gradient(135deg, var(--surface) 0%, #0d1829 100%);
+    border-bottom: 1px solid var(--border);
+    padding: 2.5rem 0 2rem;
+    position: relative;
+    overflow: hidden;
+  }
+  .hero::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse 60% 80% at 80% 50%, rgba(6,182,212,0.06) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  .hero-grid {
+    max-width: 1400px; margin: 0 auto; padding: 0 2rem;
+    display: grid; grid-template-columns: auto 1fr auto;
+    gap: 3rem; align-items: center;
+  }
+  .hero-oni {
+    text-align: center;
+  }
+  .oni-value {
+    font-family: var(--mono);
+    font-size: 5rem;
+    font-weight: 700;
+    line-height: 1;
+    background: linear-gradient(135deg, #ef4444, #f97316);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .oni-value.la-nina {
+    background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+  .oni-value.neutral {
+    background: linear-gradient(135deg, #6b7280, #9ca3af);
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+  .hero-divider { width: 1px; background: var(--border); height: 80px; }
+  .hero-meta { display: flex; flex-direction: column; gap: 0.4rem; }
+  .hero-meta-row { display: flex; align-items: baseline; gap: 0.75rem; }
+  .hero-meta-label { font-family: var(--mono); font-size: 0.65rem; color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; width: 90px; }
+  .hero-meta-val { font-size: 0.95rem; font-weight: 500; }
+  .outlook-box {
+    max-width: 380px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem 1.25rem;
+  }
+  .outlook-title {
+    font-family: var(--mono); font-size: 0.65rem; color: var(--accent);
+    letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 0.5rem;
+  }
+  .outlook-text { font-size: 0.85rem; color: var(--text); line-height: 1.6; }
+
+  .section-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 1.25rem;
+  }
+  .section-title {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--muted);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .chart-wrap { position: relative; height: 220px; }
+
+  .event-table { width: 100%; border-collapse: collapse; }
+  .event-table th {
+    font-family: var(--mono); font-size: 0.62rem; color: var(--muted);
+    letter-spacing: 0.08em; text-transform: uppercase;
+    text-align: left; padding: 6px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .event-table td {
+    padding: 8px 12px; font-size: 0.82rem;
+    border-bottom: 1px solid rgba(30,45,74,0.5);
+  }
+  .event-table tr:last-child td { border-bottom: none; }
+
+  .stat-card { text-align: center; }
+
+  @media (max-width: 900px) {
+    .hero-grid { grid-template-columns: 1fr; gap: 1.5rem; }
+    .hero-divider { display: none; }
+    .oni-value { font-size: 3.5rem; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- HERO -->
+<div class="hero">
+  <div class="hero-grid">
+    <div class="hero-oni">
+      <div class="card-title" style="margin-bottom:0.25rem">Oceanic Niño Index</div>
+      <div class="oni-value {% if summary.current_phase == 'La Niña' %}la-nina{% elif summary.current_phase == 'Neutral' %}neutral{% endif %}">
+        {{ summary.oni_value|default:"N/A" }}
+      </div>
+      <div style="margin-top:0.5rem">
+        {% if summary.current_phase == "El Niño" %}
+          <span class="phase-badge phase-el-nino"><span class="phase-dot dot-el-nino"></span>El Niño</span>
+        {% elif summary.current_phase == "La Niña" %}
+          <span class="phase-badge phase-la-nina"><span class="phase-dot dot-la-nina"></span>La Niña</span>
+        {% else %}
+          <span class="phase-badge phase-neutral"><span class="phase-dot dot-neutral"></span>Neutral</span>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="hero-divider"></div>
+
+    <div class="hero-meta">
+      <div class="hero-meta-row">
+        <span class="hero-meta-label">Strength</span>
+        <span class="hero-meta-val">{{ summary.strength }}</span>
+      </div>
+      <div class="hero-meta-row">
+        <span class="hero-meta-label">Duration</span>
+        <span class="hero-meta-val">{{ summary.phase_duration_months }} months</span>
+      </div>
+      <div class="hero-meta-row">
+        <span class="hero-meta-label">Data Period</span>
+        <span class="hero-meta-val text-mono" style="font-size:0.82rem">{{ summary.data_period }}</span>
+      </div>
+      <div class="hero-meta-row">
+        <span class="hero-meta-label">Trend</span>
+        <span class="hero-meta-val">
+          {% if summary.trend.trend == "Warming" %}
+            ↑ Warming
+          {% else %}
+            ↓ Cooling
+          {% endif %}
+        </span>
+      </div>
+    </div>
+
+    <div class="outlook-box">
+      <div class="outlook-title">⚡ Current Outlook</div>
+      <div class="outlook-text">{{ summary.outlook }}</div>
+    </div>
+  </div>
+</div>
+
+<!-- MAIN CONTENT -->
+<div class="container">
+
+  <!-- QUICK STATS -->
+  <div class="grid grid-4 mb-3">
+    <div class="card stat-card">
+      <div class="stat-label">Mean ONI (12mo)</div>
+      <div class="stat-value text-accent">{{ summary.trend.mean_oni|default:"—" }}</div>
+      <div class="stat-sub">°C anomaly</div>
+    </div>
+    <div class="card stat-card">
+      <div class="stat-label">Max ONI (12mo)</div>
+      <div class="stat-value" style="color:var(--el-nino)">{{ summary.trend.max_oni|default:"—" }}</div>
+      <div class="stat-sub">peak warm</div>
+    </div>
+    <div class="card stat-card">
+      <div class="stat-label">Min ONI (12mo)</div>
+      <div class="stat-value" style="color:var(--la-nina)">{{ summary.trend.min_oni|default:"—" }}</div>
+      <div class="stat-sub">peak cool</div>
+    </div>
+    <div class="card stat-card">
+      <div class="stat-label">Trend Magnitude</div>
+      <div class="stat-value" style="color:var(--accent2)">{{ summary.trend.trend_magnitude|default:"—" }}</div>
+      <div class="stat-sub">6-month change</div>
+    </div>
+  </div>
+
+  <!-- ONI CHART + EVENTS TABLE -->
+  <div class="grid grid-2 mb-3">
+    <div class="card">
+      <div class="section-header">
+        <div class="section-title">ONI Time Series (2020–Present)</div>
+        <a href="/enso/" class="btn btn-ghost" style="font-size:0.75rem;padding:5px 10px">Full Analysis →</a>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="oniChart"></canvas>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-header">
+        <div class="section-title">Recent Historical Events</div>
+      </div>
+      <div style="overflow-x:auto">
+        <table class="event-table">
+          <thead>
+            <tr>
+              <th>Period</th>
+              <th>Phase</th>
+              <th>Strength</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for event in historical_events %}
+            <tr>
+              <td class="text-mono" style="font-size:0.78rem">{{ event.year_start }}–{{ event.year_end }}</td>
+              <td>
+                {% if event.phase == "El Niño" %}
+                  <span class="phase-badge phase-el-nino" style="font-size:0.7rem;padding:2px 8px">El Niño</span>
+                {% else %}
+                  <span class="phase-badge phase-la-nina" style="font-size:0.7rem;padding:2px 8px">La Niña</span>
+                {% endif %}
+              </td>
+              <td style="color:var(--muted);font-size:0.82rem">{{ event.strength }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- QUICK LINKS -->
+  <div class="card">
+    <div class="section-header" style="margin-bottom:1rem">
+      <div class="section-title">Explore</div>
+    </div>
+    <div class="grid grid-3">
+      <a href="/map/" style="text-decoration:none">
+        <div class="card" style="background:var(--surface2);cursor:pointer;transition:border-color 0.2s" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
+          <div style="font-size:1.5rem;margin-bottom:0.5rem">🗺️</div>
+          <div style="font-weight:600;margin-bottom:0.25rem">Geospatial Map</div>
+          <div class="text-muted" style="font-size:0.8rem">Interactive world map showing current weather and ENSO teleconnection regions</div>
+        </div>
+      </a>
+      <a href="/enso/" style="text-decoration:none">
+        <div class="card" style="background:var(--surface2);cursor:pointer;transition:border-color 0.2s" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
+          <div style="font-size:1.5rem;margin-bottom:0.5rem">📊</div>
+          <div style="font-weight:600;margin-bottom:0.25rem">ENSO Analysis</div>
+          <div class="text-muted" style="font-size:0.8rem">Detailed ONI time series, phase analysis, and regional climate impact assessment</div>
+        </div>
+      </a>
+      <a href="/api/enso/summary/" target="_blank" style="text-decoration:none">
+        <div class="card" style="background:var(--surface2);cursor:pointer;transition:border-color 0.2s" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
+          <div style="font-size:1.5rem;margin-bottom:0.5rem">⚡</div>
+          <div style="font-weight:600;margin-bottom:0.25rem">REST API</div>
+          <div class="text-muted" style="font-size:0.8rem">JSON endpoints for ENSO data, current weather, forecasts, and regional impact assessment</div>
+        </div>
+      </a>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+const labels = {{ chart_labels|safe }};
+const values = {{ chart_values|safe }};
+const colors = {{ chart_colors|safe }};
+
+const ctx = document.getElementById('oniChart').getContext('2d');
+new Chart(ctx, {
+  type: 'bar',
+  data: {
+    labels,
+    datasets: [{
+      data: values,
+      backgroundColor: colors,
+      borderColor: colors.map(c => c.replace('0.75','1').replace('0.6','0.8')),
+      borderWidth: 1,
+      borderRadius: 3,
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        callbacks: {
+          label: ctx => {
+            const v = ctx.raw;
+            let phase = 'Neutral';
+            if (v >= 0.5) phase = 'El Niño';
+            else if (v <= -0.5) phase = 'La Niña';
+            return ` ONI: ${v} (${phase})`;
+          }
+        },
+        backgroundColor: '#1a2236', borderColor: '#1e2d4a', borderWidth: 1,
+        titleColor: '#e2e8f0', bodyColor: '#94a3b8',
+      }
+    },
+    scales: {
+      x: {
+        ticks: { color: '#475569', font: { family: 'Space Mono', size: 9 }, maxRotation: 45 },
+        grid: { color: 'rgba(30,45,74,0.5)' }
+      },
+      y: {
+        ticks: { color: '#475569', font: { family: 'Space Mono', size: 10 } },
+        grid: { color: 'rgba(30,45,74,0.5)' },
+        border: { dash: [4, 4] }
+      }
+    }
+  }
+});
+</script>
+{% endblock %}
